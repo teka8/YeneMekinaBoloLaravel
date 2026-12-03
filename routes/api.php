@@ -21,6 +21,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('yenebolo/{id}', [YeneBoloEth1Controller::class, 'edit']);
     Route::delete('yenebolo/{id}', [YeneBoloEth1Controller::class, 'delete']);
 
+    // Customer contact tracking
+    Route::post('yenebolo/contacts', [YeneBoloEth1Controller::class, 'logContact']);
+    Route::get('yenebolo/contacts', [YeneBoloEth1Controller::class, 'getContacts']);
+
     // Customer list endpoints
     Route::get('yenebolo/daily-customers', [YeneBoloEth1Controller::class, 'getDailyCustomers']);
     Route::get('yenebolo/monthly-customers', [YeneBoloEth1Controller::class, 'getMonthlyCustomers']);

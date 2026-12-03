@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Resources\YeneBoloEth1Resource;
+use App\Models\CustomerContact;
 use App\Models\User;
 use App\Models\YeneBoloEth1;
 use Carbon\Carbon;
@@ -288,9 +289,29 @@ class YeneBoloEth1Controller extends Controller
 
     public function getAlltimeCustomers(Request $request): JsonResponse
     {
-        $data = YeneBoloEth1::where('user_id', auth()->user()->id)
-            ->orderBy('inspect_date', 'desc')
-            ->paginate(10);
+        $query = YeneBoloEth1::where('user_id', auth()->user()->id);
+
+        if ($search = $request->query('search')) {
+            $query->where(function ($q) use ($search) {
+                $q->where('customer_name', 'like', "%{$search}%")
+                  ->orWhere('phone_number', 'like', "%{$search}%")
+                  ->orWhere('plate_number', 'like', "%{$search}%");
+            });
+        }
+
+        if ($filter = $request->query('filter')) {
+            $today = Carbon::today();
+            if ($filter === 'due_soon') {
+                $from = $today->copy()->subYear();
+                $to = $today->copy()->subYear()->addDays(30);
+                $query->whereBetween('inspect_date', [$from->toDateString(), $to->toDateString()]);
+            } elseif ($filter === 'expired') {
+                $cutoff = $today->copy()->subYear();
+                $query->where('inspect_date', '<', $cutoff->toDateString());
+            }
+        }
+
+        $data = $query->orderBy('inspect_date', 'desc')->paginate(20);
 
         return response()->json([
             'count' => $data->total(),
@@ -559,5 +580,70 @@ class YeneBoloEth1Controller extends Controller
         if (($data['acknowledge'] ?? null) !== 'success') {
             throw new \RuntimeException('AfroMessage acknowledged failure: ' . json_encode($data));
         }
+    }
+
+    // ── Customer Contact Tracking ──
+
+    public function logContact(Request $request): JsonResponse
+    {
+        $request->validate([
+            'customer_id' => 'required|integer|exists:yene_bolo_eth1s,id',
+            'status' => 'required|in:no_answer,will_come,inspected,other_center,wrong_number',
+            'expected_visit_date' => 'nullable|date',
+            'notes' => 'nullable|string|max:500',
+        ]);
+
+        $contact = CustomerContact::create([
+            'customer_id' => $request->customer_id,
+            'contacted_by' => auth()->id(),
+            'status' => $request->status,
+            'expected_visit_date' => $request->expected_visit_date,
+            'notes' => $request->notes,
+            'contacted_at' => now(),
+        ]);
+
+        return response()->json([
+            'message' => 'Contact logged',
+            'contact' => $contact,
+        ]);
+    }
+
+    public function getContacts(Request $request): JsonResponse
+    {
+        $user = auth()->user();
+
+        $customerIds = $request->query('customer_ids');
+        if (!$customerIds) {
+            return response()->json(['contacts' => []]);
+        }
+
+        $ids = array_map('intval', explode(',', $customerIds));
+
+        // Latest contact per customer (only for customers owned by this user)
+        $ownedIds = YeneBoloEth1::where('user_id', $user->id)
+            ->whereIn('id', $ids)
+            ->pluck('id');
+
+        $contacts = CustomerContact::whereIn('customer_id', $ownedIds)
+            ->whereIn('id', function ($q) {
+                $q->selectRaw('MAX(id)')
+                  ->from('customer_contacts')
+                  ->groupBy('customer_id');
+            })
+            ->get()
+            ->map(function ($c) {
+                return [
+                    'customer_id' => $c->customer_id,
+                    'status' => $c->status,
+                    'contacted_by' => $c->contacted_by,
+                    'contacted_at' => $c->contacted_at->toIso8601String(),
+                    'expected_visit_date' => $c->expected_visit_date?->toDateString(),
+                    'attempt_count' => CustomerContact::where('customer_id', $c->customer_id)
+                        ->where('status', 'no_answer')
+                        ->count(),
+                ];
+            });
+
+        return response()->json(['contacts' => $contacts]);
     }
 }

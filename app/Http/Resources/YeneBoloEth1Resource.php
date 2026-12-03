@@ -12,13 +12,8 @@ class YeneBoloEth1Resource extends JsonResource
     {
         $data = parent::toArray($request);
 
-        $currentDate = Carbon::now();
-        $expireDate = Carbon::parse($this->inspect_date)->addYear()->toDateString();
-        $daysRemaining = Carbon::parse($expireDate)->diffInDays($currentDate);
-
-        if ($expireDate < $currentDate->toDateString()) {
-            $daysRemaining = 0;
-        }
+        $expireDate = Carbon::parse($this->inspect_date)->addYear()->startOfDay();
+        $daysRemaining = (int) Carbon::now()->startOfDay()->diffInDays($expireDate, false);
 
         $data['days_remaining'] = $daysRemaining;
 
