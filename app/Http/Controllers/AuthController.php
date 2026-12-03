@@ -1,0 +1,199 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\User;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+use GuzzleHttp\Client;
+use GuzzleHttp\Exception\RequestException;
+
+class AuthController extends Controller
+{
+    public function login(Request $request): JsonResponse
+    {
+        try {
+            $validated = $request->validate([
+                'phone_number' => 'required',
+                'password' => 'required',
+            ]);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json(['errors' => $e->errors()], 422);
+        }
+
+        $validated['phone_number'] = '+251' . substr($validated['phone_number'], 1);
+
+        if (!Auth::attempt($validated)) {
+            return response()->json(['message' => 'Invalid Credentials'], 401);
+        }
+
+        $user = User::where('phone_number', $validated['phone_number'])->first();
+        $user->last_login = now();
+        $user->save();
+
+        $roleName = $user->roles->first()?->name;
+
+        $token = $user->createToken('api_token')->plainTextToken;
+
+        $boloController = new YeneBoloEth1Controller();
+        $smsResponse = $boloController->sendSms();
+
+        return response()->json([
+            'access_token' => $token,
+            'role' => $roleName,
+            'user' => $user,
+            'sms_response' => $smsResponse->getData(true),
+        ], 201);
+    }
+
+    public function register(Request $request): JsonResponse
+    {
+        try {
+            $fields = $request->validate([
+                'first_name' => 'required|max:100',
+                'last_name' => 'required|max:100',
+                'phone_number' => 'required|unique:users,phone_number',
+                'password' => 'required|min:6',
+            ]);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json(['errors' => $e->errors()], 422);
+        }
+
+        $fields['phone_number'] = '+251' . substr($fields['phone_number'], 1);
+        $fields['password'] = Hash::make($request->password);
+        $fields['company_id'] = $request->company_id;
+        $fields['company_name'] = $request->company_name;
+
+        $user = User::create($fields);
+
+        if ($request->hasFile('bolo_ads')) {
+            $avatar = $request->file('bolo_ads');
+            $adsName = 'bolo_ads_' . $user->first_name . '_' . time() . '.' . $avatar->extension();
+            $avatar->storeAs('public/bolo_adss', $adsName);
+            $user->bolo_ads = $adsName;
+            $user->save();
+        }
+
+        if ($request->role === 'bolo') {
+            $user->assignRole('Bolo');
+        } else {
+            $user->assignRole('User');
+        }
+
+        $this->sendOtp($fields['phone_number']);
+
+        return response()->json(['message' => 'User created'], 201);
+    }
+
+    public function validateOtp(Request $request): JsonResponse
+    {
+        $phoneNumber = '+251' . substr($request->phone_number, 1);
+        $providedOtp = $request->otp;
+
+        $user = User::where('phone_number', $phoneNumber)->first();
+
+        if ($user && $user->otp && $user->otp_timestamp) {
+            if ($providedOtp === $user->otp) {
+                $currentTimestamp = time();
+                $expirationTimestamp = $user->otp_timestamp + (30 * 60);
+
+                if ($currentTimestamp <= $expirationTimestamp) {
+                    $user->otp = null;
+                    $user->otp_timestamp = null;
+                    $user->save();
+
+                    $token = $user->createToken('api_token')->plainTextToken;
+
+                    return response()->json([
+                        'access_token' => $token,
+                        'user' => $user,
+                    ]);
+                }
+
+                return response()->json(['message' => 'expired OTP'], 400);
+            }
+        }
+
+        return response()->json(['message' => 'Invalid OTP'], 400);
+    }
+
+    public function forgotPassword(Request $request, string $phone_number): JsonResponse
+    {
+        $phone_number = '+251' . substr($phone_number, 1);
+        $user = User::where('phone_number', $phone_number)->first();
+
+        if (!$user) {
+            return response()->json(['error' => 'User does not exist'], 404);
+        }
+
+        $this->sendOtp($phone_number);
+
+        return response()->json(['message' => 'user exist']);
+    }
+
+    public function updatePassword(Request $request, string $phone_number): JsonResponse
+    {
+        try {
+            $request->validate(['password' => 'required|min:6']);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json(['errors' => $e->errors()], 422);
+        }
+
+        $phoneNumber = '+251' . substr($phone_number, 1);
+        $user = User::where('phone_number', $phoneNumber)->first();
+
+        if (!$user) {
+            return response()->json(['error' => 'User not found'], 404);
+        }
+
+        $user->password = Hash::make($request->password);
+        $user->save();
+
+        return response()->json(['message' => 'Password updated successfully']);
+    }
+
+    private function sendOtp(string $phoneNumber): void
+    {
+        $token = config('services.afromessage.api_key');
+        $userId = config('services.afromessage.user_id');
+
+        if (!$token || !$userId) {
+            return;
+        }
+
+        try {
+            $client = new Client();
+            $response = $client->get('https://api.afromessage.com/api/challenge', [
+                'headers' => ['Authorization' => 'Bearer ' . $token],
+                'query' => [
+                    'from' => $userId,
+                    'sender' => 'Tewos',
+                    'to' => $phoneNumber,
+                    'pr' => 'Verification Code',
+                    'ps' => '',
+                    'sb' => '4',
+                    'sa' => '4',
+                    'ttl' => '0',
+                    'len' => '4',
+                    't' => '0',
+                    'callback' => '',
+                ],
+            ]);
+
+            $data = json_decode($response->getBody()->getContents(), true);
+
+            if (($data['acknowledge'] ?? null) === 'success') {
+                $user = User::where('phone_number', $phoneNumber)->first();
+                if ($user) {
+                    $user->otp = $data['response']['code'];
+                    $user->otp_timestamp = time();
+                    $user->save();
+                }
+            }
+        } catch (RequestException $e) {
+            // OTP sending failed silently
+        }
+    }
+}
