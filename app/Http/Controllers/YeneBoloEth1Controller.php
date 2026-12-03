@@ -308,6 +308,10 @@ class YeneBoloEth1Controller extends Controller
             } elseif ($filter === 'expired') {
                 $cutoff = $today->copy()->subYear();
                 $query->where('inspect_date', '<', $cutoff->toDateString());
+            } elseif ($filter === 'called') {
+                $query->whereIn('id', function ($q) {
+                    $q->select('customer_id')->from('customer_contacts');
+                });
             }
         }
 
