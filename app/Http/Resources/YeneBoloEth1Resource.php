@@ -13,9 +13,18 @@ class YeneBoloEth1Resource extends JsonResource
         $data = parent::toArray($request);
 
         $expireDate = Carbon::parse($this->inspect_date)->addYear()->startOfDay();
-        $daysRemaining = (int) Carbon::now()->startOfDay()->diffInDays($expireDate, false);
+        $now = Carbon::now()->startOfDay();
+        $daysRemaining = (int) $now->diffInDays($expireDate, false);
 
-        $data['days_remaining'] = $daysRemaining;
+        // If expired more than 90 days, roll forward to the next annual cycle
+        if ($daysRemaining < -90) {
+            while ($expireDate->lt($now)) {
+                $expireDate->addYear();
+            }
+            $daysRemaining = (int) $now->diffInDays($expireDate, false);
+        }
+
+        $data['days_remaining'] = min($daysRemaining, 365);
 
         return $data;
     }

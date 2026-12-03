@@ -302,12 +302,26 @@ class YeneBoloEth1Controller extends Controller
         if ($filter = $request->query('filter')) {
             $today = Carbon::today();
             if ($filter === 'due_soon') {
-                $from = $today->copy()->subYear();
-                $to = $today->copy()->subYear()->addDays(30);
-                $query->whereBetween('inspect_date', [$from->toDateString(), $to->toDateString()]);
+                // Expiry within next 30 days, checking up to 5 annual cycles
+                $query->where(function ($q) use ($today) {
+                    for ($y = 1; $y <= 5; $y++) {
+                        $from = $today->copy()->subYears($y)->toDateString();
+                        $to = $today->copy()->subYears($y)->addDays(30)->toDateString();
+                        $q->orWhereBetween('inspect_date', [$from, $to]);
+                    }
+                });
             } elseif ($filter === 'expired') {
-                $cutoff = $today->copy()->subYear();
-                $query->where('inspect_date', '<', $cutoff->toDateString());
+                // Expired within the last 90 days of any annual cycle
+                $query->where(function ($q) use ($today) {
+                    for ($y = 1; $y <= 5; $y++) {
+                        $end = $today->copy()->subYears($y)->toDateString();
+                        $start = $today->copy()->subYears($y)->subDays(90)->toDateString();
+                        $q->orWhere(function ($inner) use ($start, $end) {
+                            $inner->where('inspect_date', '>=', $start)
+                                  ->where('inspect_date', '<', $end);
+                        });
+                    }
+                });
             } elseif ($filter === 'called') {
                 $query->whereIn('id', function ($q) {
                     $q->select('customer_id')->from('customer_contacts');
