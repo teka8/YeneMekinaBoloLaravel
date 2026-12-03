@@ -6,7 +6,6 @@ on:
 
 env:
   PHP_VERSION: '8.5'
-  NODE_VERSION: '20'
 
 jobs:
   deploy:
@@ -33,15 +32,6 @@ jobs:
 
       - name: Install Composer (production)
         run: composer install --no-interaction --prefer-dist --optimize-autoloader --no-dev
-
-      - name: Setup Node.js ${{ env.NODE_VERSION }}
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'npm'
-
-      - name: Build assets
-        run: npm ci && npm run build
 
       - name: Set permissions
         run: chmod -R 775 storage bootstrap/cache
