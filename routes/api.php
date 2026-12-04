@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CompanySettingController;
 use App\Http\Controllers\YeneBoloEth1Controller;
 use Illuminate\Support\Facades\Route;
 
@@ -56,4 +57,12 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Admin users
     Route::get('alluser', [YeneBoloEth1Controller::class, 'alluser']);
+
+    // Company settings
+    Route::get('company-settings', [CompanySettingController::class, 'show']);
+    Route::put('company-settings', [CompanySettingController::class, 'update']);
+
+    // User profile
+    Route::get('user/profile', [CompanySettingController::class, 'profile']);
+    Route::put('user/profile', [CompanySettingController::class, 'updateProfile']);
 });
