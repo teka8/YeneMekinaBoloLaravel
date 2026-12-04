@@ -65,4 +65,5 @@ Route::middleware('auth:sanctum')->group(function () {
     // User profile
     Route::get('user/profile', [CompanySettingController::class, 'profile']);
     Route::put('user/profile', [CompanySettingController::class, 'updateProfile']);
+    Route::put('user/change-password', [CompanySettingController::class, 'changePassword']);
 });
