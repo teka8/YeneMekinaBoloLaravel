@@ -25,6 +25,12 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('yenebolo/contacts', [YeneBoloEth1Controller::class, 'logContact']);
     Route::get('yenebolo/contacts', [YeneBoloEth1Controller::class, 'getContacts']);
 
+    // SMS logs
+    Route::post('yenebolo/sms-logs', [YeneBoloEth1Controller::class, 'createSmsLog']);
+    Route::put('yenebolo/sms-logs/{id}', [YeneBoloEth1Controller::class, 'updateSmsLog']);
+    Route::get('yenebolo/sms-logs', [YeneBoloEth1Controller::class, 'getSmsLogs']);
+    Route::get('yenebolo/sms-stats', [YeneBoloEth1Controller::class, 'getSmsStats']);
+
     // Customer list endpoints
     Route::get('yenebolo/daily-customers', [YeneBoloEth1Controller::class, 'getDailyCustomers']);
     Route::get('yenebolo/monthly-customers', [YeneBoloEth1Controller::class, 'getMonthlyCustomers']);

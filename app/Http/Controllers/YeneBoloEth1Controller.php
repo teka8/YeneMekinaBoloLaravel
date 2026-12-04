@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Resources\YeneBoloEth1Resource;
 use App\Models\CustomerContact;
+use App\Models\SmsLog;
 use App\Models\User;
 use App\Models\YeneBoloEth1;
 use Carbon\Carbon;
@@ -526,6 +527,96 @@ class YeneBoloEth1Controller extends Controller
         }
 
         return response()->json(User::all());
+    }
+
+    // --- SMS Logs ---
+
+    public function createSmsLog(Request $request): JsonResponse
+    {
+        $request->validate([
+            'customer_id' => 'required|integer|exists:yene_bolo_eth1s,id',
+            'cycle_key' => 'required|date',
+            'phone_number' => 'required|string|max:20',
+            'message' => 'required|string',
+            'segments' => 'required|integer|min:1',
+            'status' => 'required|in:queued,sending,sent,delivered,failed,cancelled',
+        ]);
+
+        $log = SmsLog::create([
+            'customer_id' => $request->customer_id,
+            'cycle_key' => $request->cycle_key,
+            'phone_number' => $request->phone_number,
+            'message' => $request->message,
+            'segments' => $request->segments,
+            'status' => $request->status,
+            'sent_by' => auth()->id(),
+            'queued_at' => now(),
+        ]);
+
+        return response()->json(['sms_log' => $log]);
+    }
+
+    public function updateSmsLog(Request $request, int $id): JsonResponse
+    {
+        $log = SmsLog::where('sent_by', auth()->id())->findOrFail($id);
+
+        $request->validate([
+            'status' => 'sometimes|in:queued,sending,sent,delivered,failed,cancelled',
+            'attempts' => 'sometimes|integer',
+            'sent_at' => 'sometimes|nullable|date',
+            'delivered_at' => 'sometimes|nullable|date',
+            'error_code' => 'sometimes|nullable|string|max:50',
+            'error_message' => 'sometimes|nullable|string|max:500',
+        ]);
+
+        $log->update($request->only([
+            'status', 'attempts', 'sent_at', 'delivered_at', 'error_code', 'error_message',
+        ]));
+
+        return response()->json(['sms_log' => $log->fresh()]);
+    }
+
+    public function getSmsLogs(Request $request): JsonResponse
+    {
+        $userId = auth()->id();
+        $query = SmsLog::where('sent_by', $userId);
+
+        if ($customerIds = $request->query('customer_ids')) {
+            $ids = array_map('intval', explode(',', $customerIds));
+            $query->whereIn('customer_id', $ids);
+        }
+        if ($cycleKey = $request->query('cycle_key')) {
+            $query->where('cycle_key', $cycleKey);
+        }
+        if ($status = $request->query('status')) {
+            $query->where('status', $status);
+        }
+
+        return response()->json([
+            'sms_logs' => $query->orderBy('created_at', 'desc')->limit(500)->get(),
+        ]);
+    }
+
+    public function getSmsStats(Request $request): JsonResponse
+    {
+        $userId = auth()->id();
+        $today = Carbon::today();
+        $sentOrDelivered = ['sent', 'delivered'];
+
+        return response()->json([
+            'daily_sms' => SmsLog::where('sent_by', $userId)
+                ->whereIn('status', $sentOrDelivered)
+                ->whereDate('sent_at', $today)
+                ->count(),
+            'monthly_sms' => SmsLog::where('sent_by', $userId)
+                ->whereIn('status', $sentOrDelivered)
+                ->whereYear('sent_at', $today->year)
+                ->whereMonth('sent_at', $today->month)
+                ->count(),
+            'total_sms' => SmsLog::where('sent_by', $userId)
+                ->whereIn('status', $sentOrDelivered)
+                ->count(),
+        ]);
     }
 
     // --- Private helpers ---
