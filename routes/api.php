@@ -21,7 +21,7 @@ Route::post('sms', [YeneBoloEth1Controller::class, 'sendSms']);
 
 // ── Authenticated routes ──
 
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'tenant.active'])->group(function () {
 
     // Current user info
     Route::get('me', [AuthController::class, 'me']);
