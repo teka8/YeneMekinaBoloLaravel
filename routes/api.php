@@ -39,22 +39,6 @@ Route::middleware(['auth:sanctum', 'tenant.active'])->group(function () {
         Route::put('{companyId}/branches/{branchId}', [CompanyController::class, 'updateBranch']);
     });
 
-    // Super admin reports & lists
-    Route::middleware('can.do:company.manage')->group(function () {
-        Route::get('admin_reports', [YeneBoloEth1Controller::class, 'adminReports']);
-        Route::get('admin_daily_list', [YeneBoloEth1Controller::class, 'adminDailyList']);
-        Route::get('admin_monthly_list', [YeneBoloEth1Controller::class, 'adminMonthlyList']);
-        Route::get('admin_yearly_list', [YeneBoloEth1Controller::class, 'adminYearlyList']);
-        Route::get('admin_total_list', [YeneBoloEth1Controller::class, 'adminTotalList']);
-
-        Route::get('dailyadminsms', [YeneBoloEth1Controller::class, 'detail_dailysmsreport']);
-        Route::get('monthlyadminsms', [YeneBoloEth1Controller::class, 'detail_monthlysmsreport']);
-        Route::get('yearlyadminsms', [YeneBoloEth1Controller::class, 'detail_yearlysmsreport']);
-        Route::get('totaladminsms', [YeneBoloEth1Controller::class, 'detail_totalsmsreport']);
-
-        Route::get('alluser', [YeneBoloEth1Controller::class, 'alluser']);
-    });
-
     // ── Center: User management (center_admin only) ──
 
     Route::middleware('can.do:users.manage')->prefix('users')->group(function () {

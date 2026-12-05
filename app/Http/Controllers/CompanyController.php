@@ -16,7 +16,10 @@ class CompanyController extends Controller
 {
     public function index(): JsonResponse
     {
-        $companies = Company::with(['branches:id,company_id,name,code,is_active'])
+        $companies = Company::with([
+                'branches:id,company_id,name,code,is_active',
+                'users:id,company_id,first_name,last_name,phone_number,role,is_active',
+            ])
             ->withCount('users')
             ->orderBy('name')
             ->get();
