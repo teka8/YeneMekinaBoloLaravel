@@ -2,13 +2,18 @@
 
 namespace App\Models;
 
+use App\Models\Traits\BelongsToCompanyBranch;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class SmsLog extends Model
 {
+    use BelongsToCompanyBranch;
+
     protected $fillable = [
         'customer_id',
+        'company_id',
+        'branch_id',
         'cycle_key',
         'phone_number',
         'message',

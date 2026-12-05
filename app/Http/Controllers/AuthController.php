@@ -30,22 +30,40 @@ class AuthController extends Controller
         }
 
         $user = User::where('phone_number', $validated['phone_number'])->first();
+
+        if (!$user->is_active) {
+            Auth::logout();
+            return response()->json(['message' => 'Your account has been deactivated.'], 403);
+        }
+
+        if ($user->company_id) {
+            $company = $user->company;
+            if ($company && !$company->is_active) {
+                Auth::logout();
+                return response()->json(['message' => 'Your organization has been suspended.'], 403);
+            }
+        }
+
         $user->last_login = now();
         $user->save();
 
-        $roleName = $user->roles->first()?->name;
-
         $token = $user->createToken('api_token')->plainTextToken;
 
-        $boloController = new YeneBoloEth1Controller();
-        $smsResponse = $boloController->sendSms();
-
-        return response()->json([
+        $response = [
             'access_token' => $token,
-            'role' => $roleName,
+            'role' => $user->role,
+            'permissions' => $user->permissions(),
             'user' => $user,
-            'sms_response' => $smsResponse->getData(true),
-        ], 201);
+        ];
+
+        if ($user->company_id && !$user->isSuperAdmin()) {
+            $response['company'] = $user->company->only(['id', 'name', 'phone']);
+            $response['branches'] = $user->isCenterAdmin()
+                ? $user->company->branches()->select('id', 'name', 'code', 'is_active')->get()
+                : $user->branches()->select('branches.id', 'name', 'code', 'is_active')->get();
+        }
+
+        return response()->json($response, 201);
     }
 
     public function register(Request $request): JsonResponse
@@ -152,6 +170,26 @@ class AuthController extends Controller
         $user->save();
 
         return response()->json(['message' => 'Password updated successfully']);
+    }
+
+    public function me(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $response = [
+            'user' => $user,
+            'role' => $user->role,
+            'permissions' => $user->permissions(),
+        ];
+
+        if ($user->company_id && !$user->isSuperAdmin()) {
+            $response['company'] = $user->company->only(['id', 'name', 'phone']);
+            $response['branches'] = $user->isCenterAdmin()
+                ? $user->company->branches()->select('id', 'name', 'code', 'is_active')->get()
+                : $user->branches()->select('branches.id', 'name', 'code', 'is_active')->get();
+        }
+
+        return response()->json($response);
     }
 
     private function sendOtp(string $phoneNumber): void

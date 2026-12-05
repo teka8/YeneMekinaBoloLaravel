@@ -21,23 +21,18 @@ class YeneBoloEth1Controller extends Controller
     {
         $user = Auth::user();
 
-        if (!$user) {
-            return response()->json(['message' => 'Unauthorized'], 401);
-        }
-
         $request->validate([
             'customer_name' => 'required',
             'plate_number' => 'required',
             'phone_number' => 'required',
             'inspect_date' => 'required|date',
+            'branch_id' => 'sometimes|integer|exists:branches,id',
         ]);
 
         try {
             $phone_number = $this->normalizePhone($request->phone_number);
 
-            $existingRecord = YeneBoloEth1::where('user_id', $user->id)
-                ->where('plate_number', $request->plate_number)
-                ->first();
+            $existingRecord = YeneBoloEth1::where('plate_number', $request->plate_number)->first();
 
             if ($existingRecord) {
                 $existingRecord->update([
@@ -55,6 +50,7 @@ class YeneBoloEth1Controller extends Controller
                 'plate_number' => $request->plate_number,
                 'phone_number' => $phone_number,
                 'inspect_date' => $request->inspect_date,
+                'branch_id' => $request->branch_id,
             ]);
 
             return response()->json(['message' => 'YeneBoloEth1 created successfully', 'data' => $newRecord]);
@@ -75,7 +71,8 @@ class YeneBoloEth1Controller extends Controller
         try {
             $phone_number = $this->normalizePhone($request->phone_number);
 
-            $existingRecord = YeneBoloEth1::where('user_id', $request->user_id)
+            $existingRecord = YeneBoloEth1::withoutGlobalScopes()
+                ->where('user_id', $request->user_id)
                 ->where('plate_number', $request->plate_number)
                 ->first();
 
@@ -89,7 +86,7 @@ class YeneBoloEth1Controller extends Controller
                 return response()->json(['message' => 'YeneBoloEth1 updated successfully', 'data' => $existingRecord]);
             }
 
-            $newRecord = YeneBoloEth1::create([
+            $newRecord = YeneBoloEth1::withoutGlobalScopes()->create([
                 'user_id' => $request->user_id,
                 'customer_name' => $request->customer_name,
                 'plate_number' => $request->plate_number,
@@ -105,12 +102,6 @@ class YeneBoloEth1Controller extends Controller
 
     public function edit(Request $request, int $id): JsonResponse
     {
-        $user = Auth::user();
-
-        if (!$user) {
-            return response()->json(['message' => 'Unauthorized'], 401);
-        }
-
         $request->validate([
             'customer_name' => 'required',
             'plate_number' => 'required',
@@ -136,12 +127,6 @@ class YeneBoloEth1Controller extends Controller
 
     public function delete(int $id): JsonResponse
     {
-        $user = Auth::user();
-
-        if (!$user) {
-            return response()->json(['message' => 'Unauthorized'], 401);
-        }
-
         try {
             $yeneBoloEth1 = YeneBoloEth1::findOrFail($id);
             $yeneBoloEth1->delete();
@@ -157,7 +142,8 @@ class YeneBoloEth1Controller extends Controller
         $today = Carbon::today('Africa/Addis_Ababa');
         $cutoffDate = $today->copy()->subDays(345)->toDateString();
 
-        $vehicles = YeneBoloEth1::whereDate('inspect_date', '=', $cutoffDate)
+        $vehicles = YeneBoloEth1::withoutGlobalScopes()
+            ->whereDate('inspect_date', '=', $cutoffDate)
             ->where('sms_count', 0)
             ->get();
 
@@ -206,36 +192,17 @@ class YeneBoloEth1Controller extends Controller
 
     public function smsReport(Request $request): JsonResponse
     {
-        $user = Auth::user();
-        if (!$user) {
-            return response()->json(['message' => 'Unauthenticated user'], 401);
-        }
-
         $today = Carbon::now()->toDateString();
-        $user_id = $user->id;
 
         return response()->json([
-            'daily_sent_sms' => YeneBoloEth1::whereDate('sms_sent_date', $today)->where('user_id', $user_id)->count(),
-            'monthly_sent_sms' => YeneBoloEth1::whereYear('sms_sent_date', Carbon::now()->year)->whereMonth('sms_sent_date', Carbon::now()->month)->where('user_id', $user_id)->count(),
-            'yearly_sent_sms' => YeneBoloEth1::whereYear('sms_sent_date', Carbon::now()->year)->where('user_id', $user_id)->count(),
-            'total_sms' => YeneBoloEth1::whereNotNull('sms_sent_date')->where('user_id', $user_id)->count(),
-            'daily_new' => YeneBoloEth1::whereDate('inspect_date', $today)->where('user_id', $user_id)->count(),
-            'monthly_new' => YeneBoloEth1::whereYear('inspect_date', Carbon::now()->year)->whereMonth('inspect_date', Carbon::now()->month)->where('user_id', $user_id)->count(),
-            'yearly_new' => YeneBoloEth1::whereYear('inspect_date', Carbon::now()->year)->where('user_id', $user_id)->count(),
-            'total_new' => YeneBoloEth1::where('user_id', $user_id)->count(),
-        ]);
-    }
-
-    public function customerReport(Request $request): JsonResponse
-    {
-        $today = Carbon::today();
-        $user_id = auth()->user()->id;
-
-        return response()->json([
-            'daily_new' => YeneBoloEth1::whereDate('inspect_date', $today)->where('user_id', $user_id)->count(),
-            'monthly_new' => YeneBoloEth1::whereYear('inspect_date', $today->year)->whereMonth('inspect_date', $today->month)->where('user_id', $user_id)->count(),
-            'yearly_new' => YeneBoloEth1::whereYear('inspect_date', $today->year)->where('user_id', $user_id)->count(),
-            'total_new' => YeneBoloEth1::where('user_id', $user_id)->count(),
+            'daily_sent_sms' => YeneBoloEth1::whereDate('sms_sent_date', $today)->count(),
+            'monthly_sent_sms' => YeneBoloEth1::whereYear('sms_sent_date', Carbon::now()->year)->whereMonth('sms_sent_date', Carbon::now()->month)->count(),
+            'yearly_sent_sms' => YeneBoloEth1::whereYear('sms_sent_date', Carbon::now()->year)->count(),
+            'total_sms' => YeneBoloEth1::whereNotNull('sms_sent_date')->count(),
+            'daily_new' => YeneBoloEth1::whereDate('inspect_date', $today)->count(),
+            'monthly_new' => YeneBoloEth1::whereYear('inspect_date', Carbon::now()->year)->whereMonth('inspect_date', Carbon::now()->month)->count(),
+            'yearly_new' => YeneBoloEth1::whereYear('inspect_date', Carbon::now()->year)->count(),
+            'total_new' => YeneBoloEth1::count(),
         ]);
     }
 
@@ -243,9 +210,8 @@ class YeneBoloEth1Controller extends Controller
     {
         $today = Carbon::today();
         $data = YeneBoloEth1::whereDate('inspect_date', $today)
-            ->where('user_id', auth()->user()->id)
             ->orderBy('inspect_date', 'desc')
-            ->paginate(10);
+            ->paginate(20);
 
         return response()->json([
             'count' => $data->total(),
@@ -260,9 +226,8 @@ class YeneBoloEth1Controller extends Controller
         $today = Carbon::today();
         $data = YeneBoloEth1::whereYear('inspect_date', $today->year)
             ->whereMonth('inspect_date', $today->month)
-            ->where('user_id', auth()->user()->id)
             ->orderBy('inspect_date', 'desc')
-            ->paginate(10);
+            ->paginate(20);
 
         return response()->json([
             'count' => $data->total(),
@@ -276,9 +241,8 @@ class YeneBoloEth1Controller extends Controller
     {
         $today = Carbon::today();
         $data = YeneBoloEth1::whereYear('inspect_date', $today->year)
-            ->where('user_id', auth()->user()->id)
             ->orderBy('inspect_date', 'desc')
-            ->paginate(10);
+            ->paginate(20);
 
         return response()->json([
             'count' => $data->total(),
@@ -290,7 +254,7 @@ class YeneBoloEth1Controller extends Controller
 
     public function getAlltimeCustomers(Request $request): JsonResponse
     {
-        $query = YeneBoloEth1::where('user_id', auth()->user()->id);
+        $query = YeneBoloEth1::query();
 
         if ($search = $request->query('search')) {
             $query->where(function ($q) use ($search) {
@@ -303,7 +267,6 @@ class YeneBoloEth1Controller extends Controller
         if ($filter = $request->query('filter')) {
             $today = Carbon::today();
             if ($filter === 'due_soon') {
-                // Expiry within next 30 days, checking up to 5 annual cycles
                 $query->where(function ($q) use ($today) {
                     for ($y = 1; $y <= 5; $y++) {
                         $from = $today->copy()->subYears($y)->toDateString();
@@ -312,7 +275,6 @@ class YeneBoloEth1Controller extends Controller
                     }
                 });
             } elseif ($filter === 'expired') {
-                // Expired within the last 90 days of any annual cycle
                 $query->where(function ($q) use ($today) {
                     for ($y = 1; $y <= 5; $y++) {
                         $end = $today->copy()->subYears($y)->toDateString();
@@ -342,18 +304,17 @@ class YeneBoloEth1Controller extends Controller
 
     public function getCustomerReport(Request $request): JsonResponse
     {
-        $user = auth()->user();
         $today = Carbon::today();
         $param = $request->query('report');
 
         $query = match ($param) {
-            'daily-customers' => YeneBoloEth1::whereDate('inspect_date', $today)->where('user_id', $user->id),
-            'monthly-customers' => YeneBoloEth1::whereYear('inspect_date', $today->year)->whereMonth('inspect_date', $today->month)->where('user_id', $user->id),
-            'yearly-customers' => YeneBoloEth1::whereYear('inspect_date', $today->year)->where('user_id', $user->id),
-            default => YeneBoloEth1::where('user_id', $user->id),
+            'daily-customers' => YeneBoloEth1::whereDate('inspect_date', $today),
+            'monthly-customers' => YeneBoloEth1::whereYear('inspect_date', $today->year)->whereMonth('inspect_date', $today->month),
+            'yearly-customers' => YeneBoloEth1::whereYear('inspect_date', $today->year),
+            default => YeneBoloEth1::query(),
         };
 
-        $data = $query->orderBy('inspect_date', 'desc')->paginate(10);
+        $data = $query->orderBy('inspect_date', 'desc')->paginate(20);
 
         return response()->json([
             'count' => $data->total(),
@@ -363,106 +324,85 @@ class YeneBoloEth1Controller extends Controller
         ]);
     }
 
-    // --- Admin endpoints ---
+    // --- Admin endpoints (super_admin only) ---
 
     public function adminReports(Request $request): JsonResponse
     {
-        $user = Auth::user();
-
-        if (!$user || !$user->hasRole('Admin')) {
-            return response()->json(['message' => 'Access denied'], 403);
-        }
-
         $today = Carbon::now()->toDateString();
 
         return Response::json([
-            'daily_sent_sms' => YeneBoloEth1::whereDate('sms_sent_date', $today)->count(),
-            'monthly_sent_sms' => YeneBoloEth1::whereYear('sms_sent_date', Carbon::now()->year)->whereMonth('sms_sent_date', Carbon::now()->month)->count(),
-            'yearly_sent_sms' => YeneBoloEth1::whereYear('sms_sent_date', Carbon::now()->year)->count(),
-            'total_sms' => YeneBoloEth1::whereNotNull('sms_sent_date')->count(),
-            'daily_new' => YeneBoloEth1::whereDate('inspect_date', $today)->count(),
-            'monthly_new' => YeneBoloEth1::whereYear('inspect_date', Carbon::now()->year)->whereMonth('inspect_date', Carbon::now()->month)->count(),
-            'yearly_new' => YeneBoloEth1::whereYear('inspect_date', Carbon::now()->year)->count(),
-            'total_new' => YeneBoloEth1::count(),
+            'daily_sent_sms' => YeneBoloEth1::withoutGlobalScopes()->whereDate('sms_sent_date', $today)->count(),
+            'monthly_sent_sms' => YeneBoloEth1::withoutGlobalScopes()->whereYear('sms_sent_date', Carbon::now()->year)->whereMonth('sms_sent_date', Carbon::now()->month)->count(),
+            'yearly_sent_sms' => YeneBoloEth1::withoutGlobalScopes()->whereYear('sms_sent_date', Carbon::now()->year)->count(),
+            'total_sms' => YeneBoloEth1::withoutGlobalScopes()->whereNotNull('sms_sent_date')->count(),
+            'daily_new' => YeneBoloEth1::withoutGlobalScopes()->whereDate('inspect_date', $today)->count(),
+            'monthly_new' => YeneBoloEth1::withoutGlobalScopes()->whereYear('inspect_date', Carbon::now()->year)->whereMonth('inspect_date', Carbon::now()->month)->count(),
+            'yearly_new' => YeneBoloEth1::withoutGlobalScopes()->whereYear('inspect_date', Carbon::now()->year)->count(),
+            'total_new' => YeneBoloEth1::withoutGlobalScopes()->count(),
         ]);
     }
 
     public function adminDailyList(Request $request): JsonResponse
     {
-        if (!Auth::user()?->hasRole('Admin')) {
-            return response()->json(['message' => 'Access denied'], 403);
-        }
-
-        $data = YeneBoloEth1::join('users', 'yene_bolo_eth1s.user_id', '=', 'users.id')
+        $data = YeneBoloEth1::withoutGlobalScopes()
+            ->join('users', 'yene_bolo_eth1s.user_id', '=', 'users.id')
             ->whereDate('inspect_date', Carbon::now()->toDateString())
             ->orderBy('inspect_date', 'desc')
             ->orderBy('yene_bolo_eth1s.id', 'desc')
             ->select('yene_bolo_eth1s.*', 'users.company_name')
-            ->paginate(10);
+            ->paginate(20);
 
         return Response::json($data);
     }
 
     public function adminMonthlyList(Request $request): JsonResponse
     {
-        if (!Auth::user()?->hasRole('Admin')) {
-            return response()->json(['message' => 'Access denied'], 403);
-        }
-
         $today = Carbon::now();
-        $data = YeneBoloEth1::join('users', 'yene_bolo_eth1s.user_id', '=', 'users.id')
+        $data = YeneBoloEth1::withoutGlobalScopes()
+            ->join('users', 'yene_bolo_eth1s.user_id', '=', 'users.id')
             ->whereYear('inspect_date', $today->year)
             ->whereMonth('inspect_date', $today->month)
             ->orderBy('inspect_date', 'desc')
             ->orderBy('yene_bolo_eth1s.id', 'desc')
             ->select('yene_bolo_eth1s.*', 'users.company_name')
-            ->paginate(10);
+            ->paginate(20);
 
         return Response::json($data);
     }
 
     public function adminYearlyList(Request $request): JsonResponse
     {
-        if (!Auth::user()?->hasRole('Admin')) {
-            return response()->json(['message' => 'Access denied'], 403);
-        }
-
-        $data = YeneBoloEth1::join('users', 'yene_bolo_eth1s.user_id', '=', 'users.id')
+        $data = YeneBoloEth1::withoutGlobalScopes()
+            ->join('users', 'yene_bolo_eth1s.user_id', '=', 'users.id')
             ->whereYear('inspect_date', Carbon::now()->year)
             ->orderBy('inspect_date', 'desc')
             ->orderBy('yene_bolo_eth1s.id', 'desc')
             ->select('yene_bolo_eth1s.*', 'users.company_name')
-            ->paginate(10);
+            ->paginate(20);
 
         return Response::json($data);
     }
 
     public function adminTotalList(Request $request): JsonResponse
     {
-        if (!Auth::user()?->hasRole('Admin')) {
-            return response()->json(['message' => 'Access denied'], 403);
-        }
-
-        $data = YeneBoloEth1::join('users', 'yene_bolo_eth1s.user_id', '=', 'users.id')
+        $data = YeneBoloEth1::withoutGlobalScopes()
+            ->join('users', 'yene_bolo_eth1s.user_id', '=', 'users.id')
             ->orderBy('inspect_date', 'desc')
             ->orderBy('yene_bolo_eth1s.id', 'desc')
             ->select('yene_bolo_eth1s.*', 'users.company_name')
-            ->paginate(10);
+            ->paginate(20);
 
         return Response::json($data);
     }
 
     public function detail_dailysmsreport(Request $request): JsonResponse
     {
-        if (!Auth::user()?->hasRole('Admin')) {
-            return response()->json(['message' => 'Access denied'], 403);
-        }
-
-        $data = YeneBoloEth1::join('users', 'yene_bolo_eth1s.user_id', '=', 'users.id')
+        $data = YeneBoloEth1::withoutGlobalScopes()
+            ->join('users', 'yene_bolo_eth1s.user_id', '=', 'users.id')
             ->whereDate('sms_sent_date', Carbon::now()->toDateString())
             ->orderBy('yene_bolo_eth1s.id', 'desc')
             ->select('yene_bolo_eth1s.*', 'users.company_name')
-            ->paginate(10);
+            ->paginate(20);
 
         $data->each(fn ($item) => $item->remaining_days = $this->getDaysRemaining($item->inspect_date));
 
@@ -471,15 +411,12 @@ class YeneBoloEth1Controller extends Controller
 
     public function detail_monthlysmsreport(Request $request): JsonResponse
     {
-        if (!Auth::user()?->hasRole('Admin')) {
-            return response()->json(['message' => 'Access denied'], 403);
-        }
-
-        $data = YeneBoloEth1::join('users', 'yene_bolo_eth1s.user_id', '=', 'users.id')
+        $data = YeneBoloEth1::withoutGlobalScopes()
+            ->join('users', 'yene_bolo_eth1s.user_id', '=', 'users.id')
             ->whereMonth('sms_sent_date', Carbon::now()->month)
             ->orderBy('yene_bolo_eth1s.id', 'desc')
             ->select('yene_bolo_eth1s.*', 'users.company_name')
-            ->paginate(10);
+            ->paginate(20);
 
         $data->each(fn ($item) => $item->remaining_days = $this->getDaysRemaining($item->inspect_date));
 
@@ -488,15 +425,12 @@ class YeneBoloEth1Controller extends Controller
 
     public function detail_yearlysmsreport(Request $request): JsonResponse
     {
-        if (!Auth::user()?->hasRole('Admin')) {
-            return response()->json(['message' => 'Access denied'], 403);
-        }
-
-        $data = YeneBoloEth1::join('users', 'yene_bolo_eth1s.user_id', '=', 'users.id')
+        $data = YeneBoloEth1::withoutGlobalScopes()
+            ->join('users', 'yene_bolo_eth1s.user_id', '=', 'users.id')
             ->whereYear('yene_bolo_eth1s.sms_sent_date', Carbon::now()->year)
             ->orderBy('yene_bolo_eth1s.id', 'desc')
             ->select('yene_bolo_eth1s.*', 'users.company_name')
-            ->paginate(10);
+            ->paginate(20);
 
         $data->each(fn ($item) => $item->remaining_days = $this->getDaysRemaining($item->inspect_date));
 
@@ -505,15 +439,12 @@ class YeneBoloEth1Controller extends Controller
 
     public function detail_totalsmsreport(Request $request): JsonResponse
     {
-        if (!Auth::user()?->hasRole('Admin')) {
-            return response()->json(['message' => 'Access denied'], 403);
-        }
-
-        $data = YeneBoloEth1::join('users', 'yene_bolo_eth1s.user_id', '=', 'users.id')
+        $data = YeneBoloEth1::withoutGlobalScopes()
+            ->join('users', 'yene_bolo_eth1s.user_id', '=', 'users.id')
             ->whereNotNull('yene_bolo_eth1s.sms_sent_date')
             ->orderBy('yene_bolo_eth1s.id', 'desc')
             ->select('yene_bolo_eth1s.*', 'users.company_name')
-            ->paginate(10);
+            ->paginate(20);
 
         $data->each(fn ($item) => $item->remaining_days = $this->getDaysRemaining($item->inspect_date));
 
@@ -522,11 +453,7 @@ class YeneBoloEth1Controller extends Controller
 
     public function alluser(Request $request): JsonResponse
     {
-        if (!Auth::user()?->hasRole('Admin')) {
-            return response()->json(['message' => 'Unauthorized'], 401);
-        }
-
-        return response()->json(User::all());
+        return response()->json(User::withoutGlobalScopes()->all());
     }
 
     // --- SMS Logs ---
@@ -540,6 +467,7 @@ class YeneBoloEth1Controller extends Controller
             'message' => 'required|string',
             'segments' => 'required|integer|min:1',
             'status' => 'required|in:queued,sending,sent,delivered,failed,cancelled',
+            'branch_id' => 'sometimes|integer|exists:branches,id',
         ]);
 
         $log = SmsLog::create([
@@ -551,6 +479,7 @@ class YeneBoloEth1Controller extends Controller
             'status' => $request->status,
             'sent_by' => auth()->id(),
             'queued_at' => now(),
+            'branch_id' => $request->branch_id,
         ]);
 
         return response()->json(['sms_log' => $log]);
@@ -558,7 +487,7 @@ class YeneBoloEth1Controller extends Controller
 
     public function updateSmsLog(Request $request, int $id): JsonResponse
     {
-        $log = SmsLog::where('sent_by', auth()->id())->findOrFail($id);
+        $log = SmsLog::findOrFail($id);
 
         $request->validate([
             'status' => 'sometimes|in:queued,sending,sent,delivered,failed,cancelled',
@@ -578,8 +507,7 @@ class YeneBoloEth1Controller extends Controller
 
     public function getSmsLogs(Request $request): JsonResponse
     {
-        $userId = auth()->id();
-        $query = SmsLog::where('sent_by', $userId);
+        $query = SmsLog::query();
 
         if ($customerIds = $request->query('customer_ids')) {
             $ids = array_map('intval', explode(',', $customerIds));
@@ -599,22 +527,18 @@ class YeneBoloEth1Controller extends Controller
 
     public function getSmsStats(Request $request): JsonResponse
     {
-        $userId = auth()->id();
         $today = Carbon::today();
         $sentOrDelivered = ['sent', 'delivered'];
 
         return response()->json([
-            'daily_sms' => SmsLog::where('sent_by', $userId)
-                ->whereIn('status', $sentOrDelivered)
+            'daily_sms' => SmsLog::whereIn('status', $sentOrDelivered)
                 ->whereDate('sent_at', $today)
                 ->count(),
-            'monthly_sms' => SmsLog::where('sent_by', $userId)
-                ->whereIn('status', $sentOrDelivered)
+            'monthly_sms' => SmsLog::whereIn('status', $sentOrDelivered)
                 ->whereYear('sent_at', $today->year)
                 ->whereMonth('sent_at', $today->month)
                 ->count(),
-            'total_sms' => SmsLog::where('sent_by', $userId)
-                ->whereIn('status', $sentOrDelivered)
+            'total_sms' => SmsLog::whereIn('status', $sentOrDelivered)
                 ->count(),
         ]);
     }
@@ -719,8 +643,6 @@ class YeneBoloEth1Controller extends Controller
 
     public function getContacts(Request $request): JsonResponse
     {
-        $user = auth()->user();
-
         $customerIds = $request->query('customer_ids');
         if (!$customerIds) {
             return response()->json(['contacts' => []]);
@@ -728,10 +650,7 @@ class YeneBoloEth1Controller extends Controller
 
         $ids = array_map('intval', explode(',', $customerIds));
 
-        // Latest contact per customer (only for customers owned by this user)
-        $ownedIds = YeneBoloEth1::where('user_id', $user->id)
-            ->whereIn('id', $ids)
-            ->pluck('id');
+        $ownedIds = YeneBoloEth1::whereIn('id', $ids)->pluck('id');
 
         $contacts = CustomerContact::whereIn('customer_id', $ownedIds)
             ->whereIn('id', function ($q) {

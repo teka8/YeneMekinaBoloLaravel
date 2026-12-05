@@ -14,6 +14,15 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->statefulApi();
+
+        $middleware->alias([
+            'tenant.active' => \App\Http\Middleware\EnsureTenantActive::class,
+            'can.do' => \App\Http\Middleware\CheckPermission::class,
+        ]);
+
+        $middleware->appendToGroup('auth:sanctum', [
+            \App\Http\Middleware\EnsureTenantActive::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
