@@ -25,7 +25,7 @@ class TestDataSeeder extends Seeder
                 'last_login' => now(),
             ]
         );
-        $superAdmin->assignRole('Admin');
+
 
         // ── Company 1: Teka Tech Solutions ──
         $company1 = Company::firstOrCreate(
@@ -60,7 +60,7 @@ class TestDataSeeder extends Seeder
                 'last_login' => now(),
             ]
         );
-        $admin1->assignRole('Admin');
+
         $admin1->branches()->syncWithoutDetaching([$branch1->id]);
 
         // ── Company 2: Addis Bolo Center ──
@@ -93,7 +93,7 @@ class TestDataSeeder extends Seeder
                 'last_login' => now(),
             ]
         );
-        $bolo->assignRole('Bolo');
+
         $bolo->branches()->syncWithoutDetaching([$branch2->id]);
 
         // Operator under Company 2
@@ -111,7 +111,7 @@ class TestDataSeeder extends Seeder
                 'last_login' => now(),
             ]
         );
-        $operator->assignRole('Bolo');
+
         $operator->branches()->syncWithoutDetaching([$branch2->id]);
 
         // Viewer under Company 2
@@ -129,7 +129,7 @@ class TestDataSeeder extends Seeder
                 'last_login' => now(),
             ]
         );
-        $viewer->assignRole('User');
+
         $viewer->branches()->syncWithoutDetaching([$branch2->id]);
 
         // ── Company 3: Bole Bolo Inspection ──
@@ -162,7 +162,7 @@ class TestDataSeeder extends Seeder
                 'last_login' => now(),
             ]
         );
-        $bolo2->assignRole('Bolo');
+
         $bolo2->branches()->syncWithoutDetaching([$branch3->id]);
 
         // ── Customers for Company 2 (Abebe's center) ──

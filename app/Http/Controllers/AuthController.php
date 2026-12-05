@@ -124,8 +124,6 @@ class AuthController extends Controller
                 $user->save();
             }
 
-            $user->assignRole('Bolo');
-
             return $user;
         });
 
