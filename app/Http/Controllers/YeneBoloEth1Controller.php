@@ -66,13 +66,16 @@ class YeneBoloEth1Controller extends Controller
             'plate_number' => 'required',
             'phone_number' => 'required',
             'inspect_date' => 'required|date',
+            'user_id' => 'required|integer|exists:users,id',
         ]);
 
         try {
             $phone_number = $this->normalizePhone($request->phone_number);
+            $user = User::find($request->user_id);
+            $branchId = $user->branches()->first()?->id;
 
             $existingRecord = YeneBoloEth1::withoutGlobalScopes()
-                ->where('user_id', $request->user_id)
+                ->where('company_id', $user->company_id)
                 ->where('plate_number', $request->plate_number)
                 ->first();
 
@@ -87,7 +90,9 @@ class YeneBoloEth1Controller extends Controller
             }
 
             $newRecord = YeneBoloEth1::withoutGlobalScopes()->create([
-                'user_id' => $request->user_id,
+                'user_id' => $user->id,
+                'company_id' => $user->company_id,
+                'branch_id' => $branchId,
                 'customer_name' => $request->customer_name,
                 'plate_number' => $request->plate_number,
                 'phone_number' => $phone_number,

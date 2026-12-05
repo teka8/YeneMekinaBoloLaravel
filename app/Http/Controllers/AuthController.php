@@ -2,10 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Branch;
+use App\Models\Company;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\RequestException;
@@ -74,6 +77,7 @@ class AuthController extends Controller
                 'last_name' => 'required|max:100',
                 'phone_number' => 'required|unique:users,phone_number',
                 'password' => 'required|min:6',
+                'company_name' => 'nullable|string|max:200',
             ]);
         } catch (\Illuminate\Validation\ValidationException $e) {
             return response()->json(['errors' => $e->errors()], 422);
@@ -81,24 +85,49 @@ class AuthController extends Controller
 
         $fields['phone_number'] = '+251' . substr($fields['phone_number'], 1);
         $fields['password'] = Hash::make($request->password);
-        $fields['company_id'] = $request->company_id;
-        $fields['company_name'] = $request->company_name;
 
-        $user = User::create($fields);
+        $user = DB::transaction(function () use ($fields, $request) {
+            $companyName = $fields['company_name'] ?? null;
 
-        if ($request->hasFile('bolo_ads')) {
-            $avatar = $request->file('bolo_ads');
-            $adsName = 'bolo_ads_' . $user->first_name . '_' . time() . '.' . $avatar->extension();
-            $avatar->storeAs('public/bolo_adss', $adsName);
-            $user->bolo_ads = $adsName;
-            $user->save();
-        }
+            $company = Company::create([
+                'name'      => $companyName ?: ($fields['first_name'] . ' ' . $fields['last_name']),
+                'phone'     => $fields['phone_number'],
+                'is_active' => true,
+            ]);
 
-        if ($request->role === 'bolo') {
+            $branch = Branch::create([
+                'company_id'    => $company->id,
+                'name'          => $company->name,
+                'code'          => 'MAIN',
+                'phone'         => $fields['phone_number'],
+                'sms_sender_id' => 'YeneMekina',
+            ]);
+
+            $user = User::create([
+                'first_name'   => $fields['first_name'],
+                'last_name'    => $fields['last_name'],
+                'phone_number' => $fields['phone_number'],
+                'password'     => $fields['password'],
+                'company_id'   => $company->id,
+                'company_name' => $companyName,
+                'role'         => 'center_admin',
+                'is_active'    => true,
+            ]);
+
+            $user->branches()->attach($branch->id);
+
+            if ($request->hasFile('bolo_ads')) {
+                $avatar = $request->file('bolo_ads');
+                $adsName = 'bolo_ads_' . $user->first_name . '_' . time() . '.' . $avatar->extension();
+                $avatar->storeAs('public/bolo_adss', $adsName);
+                $user->bolo_ads = $adsName;
+                $user->save();
+            }
+
             $user->assignRole('Bolo');
-        } else {
-            $user->assignRole('User');
-        }
+
+            return $user;
+        });
 
         $this->sendOtp($fields['phone_number']);
 
